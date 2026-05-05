@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Land Distribution Pro - OTTking</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.maateen.me/adorsho-lipi/font.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@300;400;600&family=Noto+Sans+Bengali:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        @font-face {
+            font-family: 'AdarashLipi';
+            src: url('fonts/ALIPI_NO.TTF') format('truetype');
+            font-weight: normal;
+            font-style: normal;
+        }
+
+        body { font-family: 'Hind Siliguri', 'Noto Sans Bengali', sans-serif; background-color: #f3f4f6; font-size: 18px; }
+        .print-area { font-family: 'AdorshoLipi', 'Hind Siliguri', 'Noto Sans Bengali', sans-serif; }
+        .preview-zone { max-height: 80vh; overflow-y: auto; }
+        .no-print { display: block; }
+        @media print {
+            .no-print { display: none !important; }
+            .page-break { page-break-before: always; }
+            .print-area { padding: 20px; margin: 0; background: white; border: none !important; box-shadow: none !important; font-size: 14px; font-family: 'AdorshoLipi', 'Hind Siliguri', 'Noto Sans Bengali', sans-serif; max-width: 100%; }
+            table { page-break-inside: avoid; font-size: 12px; }
+            h2 { font-size: 16px; margin-bottom: 15px; }
+            p { margin: 5px 0; }
+        }
+        .checkbox-custom:checked + label { background-color: #4f46e5; color: white; border-color: #4f46e5; }
+    </style>
+</head>
+<body class="p-4 md:p-10">
+
+<div class="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-10">
+
+<div class="edit-zone">
+    <!-- Input Section -->
+    <div class="bg-white p-8 rounded-3xl shadow-2xl border border-gray-200 no-print mb-10">
+        <div class="flex justify-between items-center border-b pb-4 mb-6">
+            <div>
+                <h1 class="text-3xl font-extrabold text-indigo-900">জমির স্মার্ট বন্টননামা</h1>
+                <input type="text" id="documentName" placeholder="ডকুমেন্টের নাম সেট করুন" class="mt-2 p-2 border rounded-lg w-full font-bold" value="জমি বন্টন তফসিল" oninput="saveSessionData(); processAndGenerate();">
+                <p class="text-xs text-gray-500 uppercase tracking-widest mt-1">Real-time Validation Enabled</p>
+            </div>
+            <span class="bg-indigo-100 text-indigo-700 px-4 py-1 rounded-full text-xs font-bold uppercase">Anirban Sumon</span>
+        </div>
+
+        <!-- 1. Global Information -->
+        <div class="mb-8 bg-slate-50 p-6 rounded-2xl border border-dashed border-slate-300">
+            <h2 class="text-lg font-bold text-slate-700 mb-4">১. সাধারণ তথ্য</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <input type="text" id="globalKhatiyan" placeholder="খতিয়ান নং" class="p-3 border rounded-lg font-bold bg-white" oninput="saveSessionData(); processAndGenerate();">
+                <input type="text" id="globalJl" placeholder="জে.এল. নং" class="p-3 border rounded-lg font-bold bg-white" oninput="saveSessionData(); processAndGenerate();">
+            </div>
+        </div>
+
+        <!-- 2. Party Definition -->
+        <div class="mb-8 bg-slate-50 p-6 rounded-2xl border border-dashed border-slate-300">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-lg font-bold text-slate-700">২. পক্ষসমূহ সেট করুন</h2>
+                <button onclick="addPartyRow()" class="bg-indigo-600 text-white px-5 py-2 rounded-xl text-sm hover:bg-indigo-700 shadow-md transition">+ নতুন পক্ষ</button>
+            </div>
+            <div id="partyMasterList" class="space-y-3">
+                
+            </div>
+        </div>
+
+        <!-- 3. Land Distribution Area -->
+        <div class="space-y-6">
+            <div class="flex justify-between items-center">
+                <h2 class="text-lg font-bold text-slate-700 uppercase">৩. জমি ও পক্ষ বন্টন</h2>
+                
+            </div>
+            <div id="dagContainer" class="space-y-6"></div>
+        </div>
+<div><button onclick="addNewDagRow()" class="bg-emerald-600 text-white px-6 py-2 rounded-xl text-sm shadow-lg hover:bg-emerald-700 transition">+ নতুন দাগ যোগ করুন</button></div>
+        <button onclick="processAndGenerate()" class="w-full mt-12 bg-indigo-900 text-white py-5 rounded-2xl text-2xl font-bold hover:bg-black transition-all shadow-2xl">
+            তফসিল জেনারেট করুন 📄
+        </button>
+    </div>
+</div>
+
+<div class="preview-zone">
+    <!-- Output Section -->
+    <div id="printableOutput" class="space-y-10"></div>
+</div>
+
+</div>
+
+<script>
+    function createPartyId() {
+        return 'party-' + Math.random().toString(36).slice(2, 9) + '-' + Date.now();
+    }
+
+    let parties = [];
+    let defaultLandType = "চাষযোগ্য";
+
+    function saveSessionData() {
+        const partyRows = Array.from(document.querySelectorAll('.party-def-row')).map(row => {
+            if (!row.dataset.partyId) {
+                row.dataset.partyId = createPartyId();
+            }
+            return {
+                id: row.dataset.partyId,
+                title: row.querySelector('.p-title').value || "পক্ষ",
+                info: row.querySelector('.p-info').value || "",
+                father: row.querySelector('.p-father').value || ""
+            };
+        });
+
+        const dagRows = Array.from(document.querySelectorAll('.dag-row')).map(row => ({
+            dNo: row.querySelector('.d-no').value,
+            dType: row.querySelector('.d-type').value,
+            dTotal: row.querySelector('.d-total').value,
+            selected: Array.from(row.querySelectorAll('.checkbox-custom:checked')).map(cb => cb.value),
+            manualVals: Array.from(row.querySelectorAll('.manual-val')).map(input => ({
+                party: input.dataset.partyId,
+                share: input.value
+            }))
+        }));
+
+        localStorage.setItem('landDistributionSession', JSON.stringify({
+            documentName: document.getElementById('documentName').value,            globalKhatiyan: document.getElementById('globalKhatiyan').value,
+            globalJl: document.getElementById('globalJl').value,            parties: partyRows,
+            dags: dagRows,
+            defaultLandType
+        }));
+    }
+
+    function loadSessionData() {
+        const raw = localStorage.getItem('landDistributionSession');
+        if (!raw) return;
+
+        let data;
+        try {
+            data = JSON.parse(raw);
+        } catch (error) {
+            console.warn('Invalid local storage data', error);
+            return;
+        }
+
+        if (data.documentName) {
+            document.getElementById('documentName').value = data.documentName;
+        }
+
+        if (data.globalKhatiyan) {
+            document.getElementById('globalKhatiyan').value = data.globalKhatiyan;
+        }
+
+        if (data.globalJl) {
+            document.getElementById('globalJl').value = data.globalJl;
+        }
+
+        if (data.defaultLandType) {
+            defaultLandType = data.defaultLandType;
+            const select = document.getElementById('landTypeTemplate');
+            if (select) select.value = defaultLandType;
+        }
+
+        if (data.parties && data.parties.length) {
+            const list = document.getElementById('partyMasterList');
+            list.innerHTML = '';
+            data.parties.forEach(p => {
+                const div = document.createElement('div');
+                div.className = 'party-def-row bg-white p-4 rounded-xl shadow-sm border border-indigo-100 mb-3';
+                div.dataset.partyId = p.id;
+                div.innerHTML = `
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
+                        <input type="text" placeholder="পক্ষ" class="p-title p-2 border rounded-lg font-bold bg-indigo-50" value="${p.title}" oninput="refreshDagSelectors(); processAndGenerate();">
+                        <input type="text" placeholder="নাম ও ঠিকানা" class="p-info p-2 border rounded-lg text-sm font-bold" value="${p.info}" oninput="saveSessionData(); processAndGenerate();">
+                    </div>
+                    <div class="mb-3">
+                        <input type="text" placeholder="পিতার নাম" class="p-father p-2 border rounded-lg text-sm w-full" value="${p.father || ''}" oninput="saveSessionData(); processAndGenerate();">
+                    </div>
+                    <div class="text-right">
+                        <button onclick="this.parentElement.parentElement.remove(); refreshDagSelectors(); processAndGenerate();" class="text-red-400 text-sm hover:underline">✖ মুছুন</button>
+                    </div>
+                `;
+                list.appendChild(div);
+            });
+            refreshDagSelectors();
+        } else {
+            // Add default party if none loaded
+            addPartyRow();
+        }
+
+        if (data.dags && data.dags.length) {
+            const container = document.getElementById('dagContainer');
+            container.innerHTML = '';
+            data.dags.forEach(dag => {
+                const row = addNewDagRow(dag.dType || defaultLandType, false);
+                row.querySelector('.d-no').value = dag.dNo || '';
+                row.querySelector('.d-type').value = dag.dType || defaultLandType;
+                row.querySelector('.d-total').value = dag.dTotal || '';
+
+                dag.selected?.forEach(title => {
+                    const cb = Array.from(row.querySelectorAll('.checkbox-custom')).find(input => input.value === title);
+                    if (cb) cb.checked = true;
+                });
+
+                autoDistribute(row.dataset.id);
+                dag.manualVals?.forEach(item => {
+                    const input = Array.from(row.querySelectorAll('.manual-val')).find(i => i.dataset.partyId === item.party);
+                    if (input) input.value = item.share || '0.0000';
+                });
+                updateRemaining(row.dataset.id);
+            });
+        }
+    }
+
+    function toBen(n) {
+        if(n === null || n === undefined) return "০";
+        let str = n.toString();
+        // Handle decimals properly in Bengali
+        return str.replace(/\d/g, d => "০১২৩৪৫৬৭৮৯"[d]);
+    }
+
+    function addPartyRow() {
+        const existingParties = document.querySelectorAll('.party-def-row');
+        let maxNumber = 0;
+        
+        existingParties.forEach(row => {
+            const titleInput = row.querySelector('.p-title');
+            if (titleInput && titleInput.value) {
+                const match = titleInput.value.match(/পক্ষ\s+(\d+)/);
+                if (match) {
+                    const num = parseInt(match[1]);
+                    if (num > maxNumber) maxNumber = num;
+                }
+            }
+        });
+        
+        const nextPartyNumber = maxNumber + 1;
+        const partyTitle = `পক্ষ ${toBen(nextPartyNumber.toString())}`;
+        
+        const div = document.createElement('div');
+        div.className = 'party-def-row bg-white p-4 rounded-xl shadow-sm border border-indigo-100 mb-3';
+        div.dataset.partyId = createPartyId();
+        div.innerHTML = `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
+                <input type="text" placeholder="পক্ষ" class="p-title p-2 border rounded-lg font-bold bg-indigo-50" value="${partyTitle}" oninput="refreshDagSelectors(); processAndGenerate();">
+                <input type="text" placeholder="নাম ও ঠিকানা" class="p-info p-2 border rounded-lg text-sm font-bold" oninput="saveSessionData(); processAndGenerate();">
+            </div>
+            <div class="mb-3">
+                <input type="text" placeholder="পিতার নাম" class="p-father p-2 border rounded-lg text-sm w-full" oninput="saveSessionData(); processAndGenerate();">
+            </div>
+            <div class="text-right">
+                <button onclick="this.parentElement.parentElement.remove(); refreshDagSelectors(); processAndGenerate();" class="text-red-400 text-sm hover:underline">✖ মুছুন</button>
+            </div>
+        `;
+        document.getElementById('partyMasterList').appendChild(div);
+        refreshDagSelectors();
+    }
+
+    function refreshDagSelectors(save = true) {
+        const pRows = document.querySelectorAll('.party-def-row');
+        parties = Array.from(pRows).map(row => {
+            if (!row.dataset.partyId) {
+                row.dataset.partyId = createPartyId();
+            }
+            return {
+                id: row.dataset.partyId,
+                title: row.querySelector('.p-title').value || "পক্ষ",
+                info: row.querySelector('.p-info').value,
+                father: row.querySelector('.p-father').value
+            };
+        });
+        
+        document.querySelectorAll('.party-selector-area').forEach(area => {
+            const selectedIds = new Set(Array.from(area.querySelectorAll('.checkbox-custom:checked')).map(cb => cb.value));
+            renderPartyCheckboxes(area, area.dataset.dagId, selectedIds);
+        });
+        if (save) saveSessionData();
+        processAndGenerate();
+    }
+
+    function addNewDagRow(landType = defaultLandType, save = true) {
+        const dagId = Date.now();
+        const div = document.createElement('div');
+        div.className = 'bg-white p-6 rounded-2xl border-2 border-indigo-50 shadow-sm dag-row';
+        div.dataset.id = dagId;
+        div.innerHTML = `
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
+                <div>
+                    <label class="text-xs font-bold text-gray-500">দাগ নং</label>
+                    <input type="text" placeholder="দাগ নং" class="d-no w-full p-2 border rounded-xl font-bold bg-slate-50" oninput="saveSessionData(); processAndGenerate();">
+                </div>
+                <div>
+                    <label class="text-xs font-bold text-gray-500">জমির রকম</label>
+                    <input type="text" placeholder="রকম" class="d-type w-full p-2 border rounded-xl bg-slate-50" value="${landType}" oninput="saveSessionData(); processAndGenerate();">
+                </div>
+                <div>
+                    <label class="text-xs font-bold text-gray-500">মোট ডেসিমাল</label>
+                    <input type="number" step="0.01" class="d-total w-full p-2 border rounded-xl bg-yellow-50 font-bold" oninput="autoDistribute(${dagId}); saveSessionData(); processAndGenerate();">
+                </div>
+                <div class="flex flex-col justify-center bg-indigo-50 p-2 rounded-xl text-center">
+                    <span class="text-[10px] font-bold text-indigo-400 uppercase">অবশিষ্ট (একর)</span>
+                    <span class="remaining-display font-mono font-bold text-lg text-green-600">০.০০০০</span>
+                </div>
+            </div>
+            
+            <div class="mb-2 text-xs font-bold text-slate-500 uppercase">পক্ষ সিলেক্ট করুন:</div>
+            <div class="party-selector-area flex flex-wrap gap-2 mb-4" data-dag-id="${dagId}"></div>
+            
+            <div class="manual-adjustment-area grid grid-cols-1 md:grid-cols-3 gap-3 p-4 bg-slate-50 rounded-xl" id="adjust-${dagId}"></div>
+            
+            <div class="text-right mt-3"><button onclick="this.closest('.dag-row').remove(); saveSessionData(); processAndGenerate();" class="text-red-400 text-xs hover:underline uppercase">দাগ ডিলিট</button></div>
+        `;
+        document.getElementById('dagContainer').appendChild(div);
+        renderPartyCheckboxes(div.querySelector('.party-selector-area'), dagId);
+        if (save) saveSessionData();
+        processAndGenerate();
+        return div;
+    }
+
+    function renderPartyCheckboxes(container, dagId, selectedIds = new Set()) {
+        container.innerHTML = parties.map((p, index) => `
+            <div class="flex items-center">
+                <input type="checkbox" id="p-${dagId}-${index}" class="hidden checkbox-custom" value="${p.id}" onchange="autoDistribute(${dagId})" ${selectedIds.has(p.id) ? 'checked' : ''}>
+                <label for="p-${dagId}-${index}" class="cursor-pointer border-2 border-slate-200 px-4 py-1 rounded-full text-sm font-bold transition-all">
+                    ${p.title}
+                </label>
+            </div>
+        `).join('');
+    }
+
+    function autoDistribute(dagId) {
+        const row = document.querySelector(`[data-id="${dagId}"]`);
+        const totalDec = parseFloat(row.querySelector('.d-total').value) || 0;
+        const totalAcre = parseFloat((totalDec / 100).toFixed(4));
+        
+        const selectedParties = Array.from(row.querySelectorAll('.checkbox-custom:checked'));
+        const adjustArea = row.querySelector('.manual-adjustment-area');
+        
+        if (selectedParties.length === 0) {
+            adjustArea.innerHTML = '<p class="text-gray-400 text-sm col-span-full text-center italic">কোন পক্ষ সিলেক্ট করা নেই</p>';
+            updateRemaining(dagId);
+            return;
+        }
+
+        const equalShare = (totalAcre / selectedParties.length).toFixed(4);
+        
+        adjustArea.innerHTML = selectedParties.map(cb => {
+            const party = parties.find(p => p.id === cb.value);
+            const title = party ? party.title : cb.value;
+            return `
+            <div class="flex flex-col gap-1 bg-white p-3 rounded-lg border shadow-sm">
+                <span class="text-[11px] font-bold text-indigo-700">${title}:</span>
+                <input type="number" step="0.0001" class="manual-val p-2 w-full border rounded text-sm font-mono font-bold text-indigo-600 focus:ring-2 focus:ring-indigo-200 outline-none" 
+                    value="${equalShare}" 
+                    data-party-id="${cb.value}" 
+                    oninput="validateAndCalculate(${dagId}, this)">
+            </div>
+        `;
+        }).join('');
+
+        updateRemaining(dagId);
+        saveSessionData();
+        processAndGenerate();
+    }
+
+    function validateAndCalculate(dagId, inputEl) {
+        const row = document.querySelector(`[data-id="${dagId}"]`);
+        const totalDec = parseFloat(row.querySelector('.d-total').value) || 0;
+        const totalAcre = parseFloat((totalDec / 100).toFixed(4));
+        
+        let currentAllocated = 0;
+        const allInputs = Array.from(row.querySelectorAll('.manual-val'));
+        
+        // বর্তমান মোট যোগফল বের করা
+        allInputs.forEach(input => {
+            currentAllocated += parseFloat(parseFloat(input.value).toFixed(4)) || 0;
+        });
+
+        // ফ্লোটিং পয়েন্ট ফিক্স করতে রাউন্ড করা
+        currentAllocated = parseFloat(currentAllocated.toFixed(4));
+
+        // যদি মোট বন্টন মোট জমির চেয়ে বেশি হয়ে যায়
+        if (currentAllocated > totalAcre) {
+            let otherAllocated = 0;
+            allInputs.forEach(input => {
+                if(input !== inputEl) {
+                    otherAllocated += parseFloat(parseFloat(input.value).toFixed(4)) || 0;
+                }
+            });
+            
+            // এলাউড ভ্যালু সেট করা
+            let allowed = parseFloat((totalAcre - otherAllocated).toFixed(4));
+            inputEl.value = allowed > 0 ? allowed.toFixed(4) : "0.0000";
+            
+            // ইউজারকে মেসেজ দেওয়া
+            console.warn("Limit reached for Dag: " + dagId);
+        }
+
+        updateRemaining(dagId);
+        saveSessionData();
+        processAndGenerate();
+    }
+
+    function updateRemaining(dagId) {
+        const row = document.querySelector(`[data-id="${dagId}"]`);
+        const totalDec = parseFloat(row.querySelector('.d-total').value) || 0;
+        const totalAcre = parseFloat((totalDec / 100).toFixed(4));
+        
+        let currentAllocated = 0;
+        row.querySelectorAll('.manual-val').forEach(input => {
+            currentAllocated += parseFloat(parseFloat(input.value).toFixed(4)) || 0;
+        });
+
+        const remaining = parseFloat((totalAcre - currentAllocated).toFixed(4));
+        const display = row.querySelector('.remaining-display');
+        
+        display.innerText = toBen(remaining.toFixed(4));
+        
+        if (remaining > 0.00001) { // Precision check
+            display.className = "remaining-display font-mono font-bold text-lg text-red-500";
+        } else {
+            display.className = "remaining-display font-mono font-bold text-lg text-green-600";
+        }
+    }
+
+    function processAndGenerate() {
+        const output = document.getElementById('printableOutput');
+        output.innerHTML = '';
+
+        const reportData = {};
+        parties.forEach(p => reportData[p.id] = { id: p.id, title: p.title, info: p.info, father: p.father, items: [], grandTotal: 0 });
+
+        document.querySelectorAll('.dag-row').forEach(row => {
+            const dNo = row.querySelector('.d-no').value;
+            const dType = row.querySelector('.d-type').value;
+            const dTotal = row.querySelector('.d-total').value;
+
+            row.querySelectorAll('.manual-val').forEach(input => {
+                const pId = input.dataset.partyId || input.dataset.party;
+                const share = parseFloat(input.value) || 0;
+                if (share > 0 && reportData[pId]) {
+                    reportData[pId].items.push({ dNo, dType, dTotal, share });
+                    reportData[pId].grandTotal += share;
+                }
+            });
+        });
+
+        Object.keys(reportData).forEach(pKey => {
+            const data = reportData[pKey];
+            if(data.items.length === 0) return;
+
+            const page = document.createElement('div');
+            page.className = 'print-area bg-white shadow-xl p-12 page-break rounded-2xl mb-6 border border-gray-100';
+            page.innerHTML = `
+                <h2 class="text-center font-bold underline text-2xl mb-8">তফসিল বর্ণিত সম্পত্তি (${toBen(data.title)})</h2>
+                <div class="text-lg leading-relaxed mb-6 bg-slate-50 p-4 rounded-xl">
+                    <div class="flex flex-wrap items-center gap-4 mb-2">
+                        <span>পক্ষ: <strong>${toBen(data.title)}</strong></span>
+                        <span>নাম/বিবরণ: <strong>${toBen(data.info)}</strong></span>
+                        ${data.father ? `<span>পিতার নাম: <strong>${toBen(data.father)}</strong></span>` : ''}
+                    </div>
+                    <div class="flex flex-wrap items-center gap-4 mt-2 pt-2 border-t border-gray-300">
+                        ${document.getElementById('globalKhatiyan').value ? `<span>খতিয়ান নং: <strong>${toBen(document.getElementById('globalKhatiyan').value)}</strong></span>` : ''}
+                        ${document.getElementById('globalJl').value ? `<span>জে.এল. নং: <strong>${toBen(document.getElementById('globalJl').value)}</strong></span>` : ''}
+                    </div>
+                <table class="w-full border-collapse border border-black text-sm md:text-base">
+                    <thead>
+                        <tr class="bg-gray-100">
+                            <th class="border border-black p-3">দাগ নং</th>
+                            <th class="border border-black p-3">জমির রকম</th>
+                            <th class="border border-black p-3">দাগের মোট জমি (ডেসিমাল)</th>
+                            <th class="border border-black p-3 text-right">বন্টনকৃত অংশ (একর)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${data.items.map(i => `
+                            <tr>
+                                <td class="border border-black p-3 text-center">${toBen(i.dNo)}</td>
+                                <td class="border border-black p-3 text-center">${i.dType}</td>
+                                <td class="border border-black p-3 text-center">${toBen(i.dTotal)}</td>
+                                <td class="border border-black p-3 text-right font-bold">${toBen(i.share.toFixed(4))}</td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                    <tfoot>
+                        <tr class="bg-indigo-50">
+                            <td colspan="3" class="border border-black p-3 text-right font-bold uppercase">সর্বমোট জমি =</td>
+                            <td class="border border-black p-3 text-right font-bold text-lg">${toBen(data.grandTotal.toFixed(4))} একর</td>
+                        </tr>
+                    </tfoot>
+                </table>
+                <div class="mt-10 no-print flex justify-end">
+                    <button onclick="window.print()" class="bg-indigo-600 text-white px-8 py-3 rounded-xl font-bold shadow-lg hover:bg-indigo-700 transition">প্রিন্ট / PDF সেভ করুন</button>
+                </div>
+            `;
+            output.appendChild(page);
+        });
+    }
+
+    window.addEventListener('load', () => {
+        loadSessionData();
+    });
+</script>
+
+</body>
+</html>
